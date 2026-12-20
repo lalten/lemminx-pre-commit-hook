@@ -36,6 +36,7 @@ def make_lsp_client(proc: subprocess.Popen) -> pylspclient.LspClient:
         json_rpc_endpoint,
         method_callbacks={"client/registerCapability": lambda _: None},
         notify_callbacks={"textDocument/publishDiagnostics": print},
+        timeout=60,  # pylspclient's default of 2 s is too short to format a large file (25 MB takes ~3 s)
     )
 
     return pylspclient.LspClient(lsp_endpoint)
