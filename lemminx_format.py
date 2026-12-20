@@ -33,7 +33,7 @@ class RegistrationParams(object):
 
 
 def make_server() -> subprocess.Popen:
-    cmd = [os.getenv("LEMMINX_BIN", "/usr/local/bin/lemminx")]
+    cmd = [os.getenv("LEMMINX_BIN", "lemminx")]  # installed by setuptools-download, see setup.cfg
     return subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
@@ -114,6 +114,7 @@ def lsp_client(initialization_options: dict[str, typing.Any]) -> typing.Iterator
         yield lsp_client
     finally:
         proc.kill()
+        proc.wait()  # on Windows, a running lemminx.exe can't be deleted (pre-commit removes try-repo envs)
 
 
 def format(
@@ -122,13 +123,13 @@ def format(
     format_settings: dict[str, typing.Any],
 ) -> bool:
     """Ask lemminx to format a file. Returns True if the file had changes."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")  # not the locale's encoding (e.g. cp1252 on Windows)
     if not text:
         # skip empty files
         return False
 
     td_item = pylspclient.lsp_structs.TextDocumentItem(
-        uri=f"file://{path}", languageId=pylspclient.lsp_structs.LANGUAGE_IDENTIFIER.XML, version=1, text=text
+        uri=path.absolute().as_uri(), languageId=pylspclient.lsp_structs.LANGUAGE_IDENTIFIER.XML, version=1, text=text
     )
     client.didOpen(td_item)
 
@@ -137,7 +138,7 @@ def format(
 
     if textedits:
         text = apply_textedits(text, textedits)
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8", newline="\n")  # LF on every OS
 
     return bool(textedits)
 

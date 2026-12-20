@@ -1,0 +1,22 @@
+[build-system]
+# setuptools-download installs the LemMinX binary configured in setup.cfg
+requires = ["setuptools", "setuptools-download"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lemminx-pre-commit-hook"
+# The LemMinX version, set by .github/pin-lemminx.py
+version = "0.40.1"
+description = "Format XML files with LemMinX"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "click==8.5.1",
+    "pylspclient @ git+https://github.com/yeger00/pylspclient.git@f47a6d6",
+]
+
+[project.scripts]
+lemminx-format = "lemminx_format:cli"
+
+[tool.setuptools]
+py-modules = ["lemminx_format"]

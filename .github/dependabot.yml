@@ -1,18 +1,6 @@
 version: 2
-# Dependabot can only reach registries declared here, even public ones
-registries:
-  oracle:
-    type: docker-registry
-    url: https://container-registry.oracle.com
 updates:
-  # Base images in the Dockerfile
-  - package-ecosystem: "docker"
-    directory: "/"
-    registries:
-      - oracle
-    schedule:
-      interval: "weekly"
-  # Python dependencies of format.py
+  # Python dependencies in pyproject.toml
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
