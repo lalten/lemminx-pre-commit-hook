@@ -141,7 +141,7 @@ def format(
 @click.option("--settings", type=click.Path(path_type=pathlib.Path, exists=True))
 @click.argument("filenames", nargs=-1, type=click.Path(path_type=pathlib.Path, exists=True))
 def cli(settings: typing.Optional[pathlib.Path], filenames: tuple[pathlib.Path, ...]) -> None:
-    initialization_options = json.loads(settings.read_text()) if settings else {}
+    initialization_options = json.loads(settings.read_text(encoding="utf-8")) if settings else {}
     try:
         format_options = initialization_options["settings"]["xml"]["format"]
     except KeyError:
