@@ -103,8 +103,19 @@ jobs:
       - name: Test
         run: ./test/test.sh lemminx-pre-commit-hook:test
 
+  # The one check the main ruleset requires, so it needn't list every matrix job
+  required:
+    needs: [prepare, build]
+    if: always() # never skip, even if a dependency failed (that would otherwise skip this job)
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fail if any dependency failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
   merge-dependabot:
-    needs: build
+    needs: required # the merge is blocked until the required check has passed
     if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
