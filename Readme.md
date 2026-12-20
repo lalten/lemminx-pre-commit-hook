@@ -19,20 +19,8 @@ You can pass `args: [--settings, "settings.json"]` to the hook to tune this.
 
 ## Automatic updates
 
-Release tags follow the LemMinX version: `rev: vX.Y.Z` runs LemMinX X.Y.Z from the image `ghcr.io/lalten/lemminx-pre-commit-hook:X.Y.Z`, so `pre-commit autoupdate` also updates the formatter.
+Release tags follow the LemMinX version: `rev: vX.Y.Z` runs LemMinX X.Y.Z from the image `ghcr.io/lalten/lemminx-pre-commit-hook:X.Y.Z`, so `pre-commit autoupdate` also updates the formatter. Later releases with the same LemMinX version are tagged `vX.Y.Z.1`, `vX.Y.Z.2`, and so on.
 
-New LemMinX releases are picked up automatically:
-
-1. [`auto-update.yaml`](.github/workflows/auto-update.yaml) checks daily for a new LemMinX release and opens a pull request that pins its version and jar SHA-256 in the [`Dockerfile`](Dockerfile) and the image tag in [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml).
-2. [`build.yaml`](.github/workflows/build.yaml) builds the image and tests it ([`test/test.sh`](test/test.sh) runs the image directly, [`test/e2e.sh`](test/e2e.sh) runs the hook through `pre-commit try-repo`). The pull request merges itself when the build passes.
-3. [`auto-release.yaml`](.github/workflows/auto-release.yaml) creates release `v<version>`, and `build.yaml` pushes the image for it.
-
-Dependabot keeps the base images, Python dependencies and actions up to date. Its pull requests merge themselves too and ship with the next release.
+[`build.yaml`](.github/workflows/build.yaml) builds the image for amd64 and arm64 and tests it with [`test/test.sh`](test/test.sh) on pull requests and daily. Dependabot pull requests (base images, Python dependencies, actions) merge themselves once that passes. On `main`, daily and right after each Dependabot merge, it also pins the latest LemMinX release (version and jar SHA-256 in the [`Dockerfile`](Dockerfile)). If the image changed since the last release, it pushes the image and commits and tags the release.
 
 To build and test locally, run [`make.sh`](make.sh).
-
-### One-time repository setup
-
-- Create a GitHub App with *Contents* and *Pull requests* read & write permissions, install it on this repository, and add its client ID and a private key as the Actions secrets `APP_CLIENT_ID` and `APP_PRIVATE_KEY`. Pull requests and releases created with the default `GITHUB_TOKEN` would not start the build.
-- Under *Settings → General*, enable *Allow auto-merge*.
-- Protect `main` with a rule that requires the `build` status check. Otherwise auto-merge merges pull requests before they are tested.

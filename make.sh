@@ -6,9 +6,8 @@ set -euxo pipefail
 # and turns it into a statically linked native image binary.
 docker buildx build -t lemminx-pre-commit-hook:test --load .
 
-# Test it: directly, and through pre-commit (needs pre-commit installed)
+# Test it the way pre-commit runs it
 ./test/test.sh lemminx-pre-commit-hook:test
-./test/e2e.sh lemminx-pre-commit-hook:test
 
 # invoke like this
 # docker run --rm -it -v "$(pwd):/src" --workdir /src lemminx-pre-commit-hook:test Format.xml
