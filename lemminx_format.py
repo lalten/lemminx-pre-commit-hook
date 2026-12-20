@@ -3,6 +3,7 @@ import json
 import os
 import typing
 import pylspclient
+from pylspclient.lsp_pydantic_strcuts import LanguageIdentifier, TextDocumentIdentifier, TextDocumentItem
 import subprocess
 import threading
 import pathlib
@@ -21,17 +22,6 @@ class ReadPipe(threading.Thread):
             line = self.pipe.readline().decode("utf-8")
 
 
-class Registration(object):
-    def __init__(self, id: str, method: str) -> None:
-        self.id = id
-        self.method = method
-
-
-class RegistrationParams(object):
-    def __init__(self, registrations: list[Registration]) -> None:
-        self.registrations = registrations
-
-
 def make_server() -> subprocess.Popen:
     cmd = [os.getenv("LEMMINX_BIN", "lemminx")]  # installed by setuptools-download, see setup.cfg
     return subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -42,9 +32,11 @@ def make_lsp_client(proc: subprocess.Popen) -> pylspclient.LspClient:
     read_pipe.start()
     json_rpc_endpoint = pylspclient.JsonRpcEndpoint(proc.stdin, proc.stdout)
 
-    lsp_endpoint = pylspclient.LspEndpoint(json_rpc_endpoint)
-    lsp_endpoint.method_callbacks["client/registerCapability"] = lambda _: None
-    lsp_endpoint.notify_callbacks["textDocument/publishDiagnostics"] = print
+    lsp_endpoint = pylspclient.LspEndpoint(
+        json_rpc_endpoint,
+        method_callbacks={"client/registerCapability": lambda _: None},
+        notify_callbacks={"textDocument/publishDiagnostics": print},
+    )
 
     return pylspclient.LspClient(lsp_endpoint)
 
@@ -132,12 +124,10 @@ def format(
         # skip empty files
         return False
 
-    td_item = pylspclient.lsp_structs.TextDocumentItem(
-        uri=path.absolute().as_uri(), languageId=pylspclient.lsp_structs.LANGUAGE_IDENTIFIER.XML, version=1, text=text
-    )
+    td_item = TextDocumentItem(uri=path.absolute().as_uri(), languageId=LanguageIdentifier.XML, version=1, text=text)
     client.didOpen(td_item)
 
-    td_id = pylspclient.lsp_structs.TextDocumentIdentifier(td_item.uri)
+    td_id = TextDocumentIdentifier(uri=td_item.uri)
     textedits = client.lsp_endpoint.call_method("textDocument/formatting", textDocument=td_id, options=format_settings)
 
     if textedits:
