@@ -2,23 +2,13 @@
 
 set -euxo pipefail
 
-# Latest jar from https://projects.eclipse.org/projects/technology.lemminx
-wget https://mirrors.dotsrc.org/eclipse//lemminx/releases/0.27.0/org.eclipse.lemminx-uber.jar
+# Build the container image. The Dockerfile downloads the pinned LemMinX jar
+# and turns it into a statically linked native image binary.
+docker buildx build -t lemminx-pre-commit-hook:test --load .
 
-# Turn it into a statically linked native image binary
-docker run \
-    --rm \
-    -v"$(pwd):/app" \
-    container-registry.oracle.com/graalvm/native-image:21-muslib \
-    -jar org.eclipse.lemminx-uber.jar \
-    --static \
-    --libc=musl
-
-# Now there will be a file org.eclipse.lemminx-uber
-file org.eclipse.lemminx-uber
-
-# Build the container image
-docker buildx build -t test --load .
+# Test it: directly, and through pre-commit (needs pre-commit installed)
+./test/test.sh lemminx-pre-commit-hook:test
+./test/e2e.sh lemminx-pre-commit-hook:test
 
 # invoke like this
-docker run --rm -it -v "$(pwd):/src" --workdir /src test Format.xml
+# docker run --rm -it -v "$(pwd):/src" --workdir /src lemminx-pre-commit-hook:test Format.xml

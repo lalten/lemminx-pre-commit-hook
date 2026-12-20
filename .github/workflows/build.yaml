@@ -1,13 +1,19 @@
+name: Build
+
+# Pull requests: build and test the image.
+# Releases (created by auto-release.yaml): build, test and push it to ghcr.io.
 on:
-  push:
-    branches: ['main']
+  pull_request:
+  release:
+    types: [published]
 
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  TEST_IMAGE: lemminx-pre-commit-hook:test
 
 jobs:
-  build-and-push-image:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -15,27 +21,63 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Download the latest release jar of LemMinX and turn it into a native image binary
-      - run: wget https://mirrors.dotsrc.org/eclipse//lemminx/releases/0.27.0/org.eclipse.lemminx-uber.jar
-      - run: >
-          docker run
-          -v"$(pwd):/app"
-          container-registry.oracle.com/graalvm/native-image:21-muslib
-          -jar org.eclipse.lemminx-uber.jar
-          --static --libc=musl
-      - run: file org.eclipse.lemminx-uber
+      # The hook entry has to name the image tag that the release of this commit pushes
+      - name: Check versions
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(sed -n 's/^ARG LEMMINX_VERSION=//p' Dockerfile)
+          HOOK_IMAGE=$(sed -n 's/^ *entry: *//p' .pre-commit-hooks.yaml)
+          echo "LemMinX version: ${VERSION}, hook image: ${HOOK_IMAGE}"
+          if [ "${HOOK_IMAGE##*:}" != "${VERSION}" ]; then
+            echo "::error file=.pre-commit-hooks.yaml::The hook entry must use the image tag ${VERSION} (ARG LEMMINX_VERSION in the Dockerfile)"
+            exit 1
+          fi
+          if [ "${EVENT_NAME}" = "release" ] && [ "${TAG}" != "v${VERSION}" ]; then
+            echo "::error::Release tag ${TAG} does not match LemMinX version v${VERSION} in the Dockerfile"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-      # Build and push the Dockerfile
-      - uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
+      - name: Build
+        uses: docker/build-push-action@f2a1d5e99d037542a71f64918e516c093c6f3fc4
+        with:
+          context: .
+          load: true
+          tags: ${{ env.TEST_IMAGE }}
+
+      - name: Smoke test
+        run: ./test/test.sh "${TEST_IMAGE}"
+
+      - name: Install pre-commit
+        run: pipx install pre-commit
+
+      - name: End-to-end test
+        run: ./test/e2e.sh "${TEST_IMAGE}"
+
+      - name: Log in to the container registry
+        if: github.event_name == 'release'
+        uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@9ec57ed1fcdbf14dcef7dfbe97b2010124a938b7
+
+      - name: Extract image metadata
+        if: github.event_name == 'release'
         id: meta
+        uses: docker/metadata-action@9ec57ed1fcdbf14dcef7dfbe97b2010124a938b7
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-      - name: Build and push Docker image
+          tags: |
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=latest
+
+      # Reuses the build cache of the tested build above
+      - name: Push image
+        if: github.event_name == 'release'
         uses: docker/build-push-action@f2a1d5e99d037542a71f64918e516c093c6f3fc4
         with:
           context: .

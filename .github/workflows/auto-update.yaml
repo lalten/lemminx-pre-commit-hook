@@ -1,0 +1,116 @@
+name: Auto Update
+
+# Checks daily for a new LemMinX release. If there is one, pins its version and
+# jar hash in a pull request that merges itself once the build passes.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-update
+
+jobs:
+  check-new-release:
+    name: Check for a new LemMinX release
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.new-release.outputs.release }}
+      current: ${{ steps.new-release.outputs.current }}
+      version: ${{ steps.new-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: new-release
+        run: |
+          # Upstream releases are plain X.Y.Z tags (this skips the ancient v0.0.x tags)
+          LATEST=$(git ls-remote --tags --refs https://github.com/eclipse-lemminx/lemminx.git \
+            | sed -n 's#^.*refs/tags/\([0-9]\+\.[0-9]\+\.[0-9]\+\)$#\1#p' | sort -V | tail -n1)
+          CURRENT=$(sed -n 's/^ARG LEMMINX_VERSION=//p' Dockerfile)
+          echo "latest upstream LemMinX: ${LATEST}, current image: ${CURRENT}"
+          echo "current=${CURRENT}" >> "$GITHUB_OUTPUT"
+          NEWEST=$(printf '%s\n%s\n' "${CURRENT}" "${LATEST}" | sort -V | tail -n1)
+          if [ -z "${LATEST}" ] || [ "${LATEST}" = "${CURRENT}" ] || [ "${NEWEST}" != "${LATEST}" ]; then
+            echo "release=FALSE" >> "$GITHUB_OUTPUT"
+          elif ! curl -fsSIL -o /dev/null "https://download.eclipse.org/lemminx/releases/${LATEST}/org.eclipse.lemminx-uber.jar"; then
+            echo "LemMinX ${LATEST} is tagged, but its uber jar is not on download.eclipse.org yet"
+            echo "release=FALSE" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=TRUE" >> "$GITHUB_OUTPUT"
+            echo "version=${LATEST}" >> "$GITHUB_OUTPUT"
+          fi
+
+  update-lemminx:
+    name: Update LemMinX
+    needs: check-new-release
+    if: needs.check-new-release.outputs.release == 'TRUE'
+    runs-on: ubuntu-latest
+    steps:
+      # A GitHub App token, not GITHUB_TOKEN: pull requests opened with GITHUB_TOKEN
+      # don't run the build, so they could never pass the required check.
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Get GitHub App user ID
+        id: get-user-id
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: echo "user-id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Pin new version and jar hash
+        env:
+          NEW_VERSION: ${{ needs.check-new-release.outputs.version }}
+        run: |
+          curl -fsSL -o "${RUNNER_TEMP}/lemminx.jar" \
+            "https://download.eclipse.org/lemminx/releases/${NEW_VERSION}/org.eclipse.lemminx-uber.jar"
+          SHA256=$(sha256sum "${RUNNER_TEMP}/lemminx.jar" | awk '{print $1}')
+          sed -i \
+            -e "s/^ARG LEMMINX_VERSION=.*/ARG LEMMINX_VERSION=${NEW_VERSION}/" \
+            -e "s/^ARG LEMMINX_SHA256=.*/ARG LEMMINX_SHA256=${SHA256}/" \
+            Dockerfile
+          sed -i "s/^\( *entry: .*:\)[^:]*$/\1${NEW_VERSION}/" .pre-commit-hooks.yaml
+          sed -i "s/^\( *rev: \)v[0-9.]*$/\1v${NEW_VERSION}/" Readme.md
+          git diff
+
+      - name: Commit changes and create PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          USER_ID: ${{ steps.get-user-id.outputs.user-id }}
+          CURRENT_VERSION: ${{ needs.check-new-release.outputs.current }}
+          NEW_VERSION: ${{ needs.check-new-release.outputs.version }}
+        run: |
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${USER_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git checkout -B auto-update
+          git commit -am "Update LemMinX to ${NEW_VERSION}"
+          # Don't re-push (and re-run CI on) an unchanged update every day
+          if git fetch --quiet origin auto-update 2>/dev/null && git diff --quiet FETCH_HEAD HEAD; then
+            echo "Branch auto-update is already up to date"
+          else
+            git push --force -u origin auto-update
+          fi
+
+          TITLE="Update LemMinX to ${NEW_VERSION}"
+          BODY="Updates LemMinX from ${CURRENT_VERSION} to ${NEW_VERSION}.
+
+          Changelog: https://github.com/eclipse-lemminx/lemminx/blob/main/CHANGELOG.md
+
+          Merging this creates release v${NEW_VERSION}, which publishes the image."
+          PR_URL=$(gh pr list --head auto-update --state open --json url --jq '.[0].url // empty')
+          if [ -n "${PR_URL}" ]; then
+            gh pr edit "${PR_URL}" --title "${TITLE}" --body "${BODY}"
+          else
+            PR_URL=$(gh pr create --base main --head auto-update --title "${TITLE}" --body "${BODY}")
+          fi
+          gh pr merge --squash --auto "${PR_URL}"

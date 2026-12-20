@@ -1,0 +1,58 @@
+name: Auto Release
+
+# When a merged pull request leaves main on a LemMinX version that has no
+# release yet, create release v<version>. That runs build.yaml, which pushes
+# the image the hook entry points to.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  auto-release:
+    name: Auto Release
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: Check for an existing release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="v$(sed -n 's/^ARG LEMMINX_VERSION=//p' Dockerfile)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          if gh release view "${VERSION}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "Release ${VERSION} already exists, nothing to do"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A GitHub App token, not GITHUB_TOKEN: a release created with GITHUB_TOKEN
+      # would not start build.yaml.
+      - uses: actions/create-github-app-token@v3
+        if: steps.check.outputs.exists == 'false'
+        id: app-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Create release
+        if: steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+          TARGET: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          gh release create "${VERSION}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${TARGET}" \
+            --title "${VERSION}" \
+            --generate-notes
