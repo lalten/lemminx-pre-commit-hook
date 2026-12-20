@@ -20,17 +20,13 @@ import zipfile
 REPO = "redhat-developer/vscode-xml"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# (installed script name, PEP 508 markers, release asset name without .zip)
+# (installed script name, PEP 508 marker, release asset name without .zip)
 PLATFORMS = [
-    ("lemminx", ['sys_platform == "linux" and platform_machine == "x86_64"'], "lemminx-linux-x86_64"),
-    ("lemminx", ['sys_platform == "linux" and platform_machine == "aarch64"'], "lemminx-linux-aarch_64"),
-    ("lemminx", ['sys_platform == "darwin" and platform_machine == "x86_64"'], "lemminx-osx-x86_64"),
-    ("lemminx", ['sys_platform == "darwin" and platform_machine == "arm64"'], "lemminx-osx-aarch_64"),
-    (
-        "lemminx.exe",
-        ['sys_platform == "win32" and platform_machine == "AMD64"', 'sys_platform == "win32" and platform_machine == "ARM64"'],
-        "lemminx-win32",
-    ),
+    ("lemminx", 'sys_platform == "linux" and platform_machine == "x86_64"', "lemminx-linux-x86_64"),
+    ("lemminx", 'sys_platform == "linux" and platform_machine == "aarch64"', "lemminx-linux-aarch_64"),
+    ("lemminx", 'sys_platform == "darwin" and platform_machine == "x86_64"', "lemminx-osx-x86_64"),
+    ("lemminx", 'sys_platform == "darwin" and platform_machine == "arm64"', "lemminx-osx-aarch_64"),
+    ("lemminx.exe", 'sys_platform == "win32"', "lemminx-win32"),  # x64 only; Windows on Arm emulates it
 ]
 
 
@@ -47,16 +43,17 @@ def main(tag: str) -> None:
         "[setuptools_download]",
         "download_scripts =",
     ]
-    for script, markers, asset in PLATFORMS:
+    for script, marker, asset in PLATFORMS:
         url = f"https://github.com/{REPO}/releases/download/{tag}/{asset}.zip"
         data = fetch(url)
         extract_path = asset + pathlib.Path(script).suffix
         names = zipfile.ZipFile(io.BytesIO(data)).namelist()
         if extract_path not in names:
             sys.exit(f"{url} has no {extract_path}, only {names}")
-        lines += [f"    [{script}]", "    group = lemminx-binary"]
-        lines += [f"    marker = {marker}" for marker in markers]
         lines += [
+            f"    [{script}]",
+            "    group = lemminx-binary",
+            f"    marker = {marker}",
             f"    url = {url}",
             f"    sha256 = {hashlib.sha256(data).hexdigest()}",
             "    extract = zip",
