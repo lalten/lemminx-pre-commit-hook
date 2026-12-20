@@ -5,31 +5,16 @@ import typing
 import pylspclient
 from pylspclient.lsp_pydantic_strcuts import LanguageIdentifier, TextDocumentIdentifier, TextDocumentItem
 import subprocess
-import threading
 import pathlib
 import click
 
 
-class ReadPipe(threading.Thread):
-    def __init__(self, pipe) -> None:
-        threading.Thread.__init__(self)
-        self.pipe = pipe
-
-    def run(self) -> None:
-        line = self.pipe.readline().decode("utf-8")
-        while line:
-            print(line)
-            line = self.pipe.readline().decode("utf-8")
-
-
 def make_server() -> subprocess.Popen:
     cmd = [os.getenv("LEMMINX_BIN", "lemminx")]  # installed by setuptools-download, see setup.cfg
-    return subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)  # stderr passes through
 
 
 def make_lsp_client(proc: subprocess.Popen) -> pylspclient.LspClient:
-    read_pipe = ReadPipe(proc.stderr)
-    read_pipe.start()
     json_rpc_endpoint = pylspclient.JsonRpcEndpoint(proc.stdin, proc.stdout)
 
     lsp_endpoint = pylspclient.LspEndpoint(
@@ -42,38 +27,7 @@ def make_lsp_client(proc: subprocess.Popen) -> pylspclient.LspClient:
 
 
 def apply_textedits(text: str, textedits: list[dict[str, typing.Any]]) -> str:
-    """textedits is a dict of the form list[pylspclient.lsp_structs.TextEdit].
-
-    [
-        {
-            'range': {
-                'start': {
-                    'line': 0,
-                    'character': 68
-                },
-                'end': {
-                    'line': 0,
-                    'character': 69
-                }
-            },
-            'newText': '\n '
-        },
-        ...
-        {
-            'range': {
-                'start': {
-                    'line': 35,
-                    'character': 0
-                },
-                'end': {
-                    'line': 38,
-                    'character': 0
-                }
-            },
-            'newText': ''
-        }
-    ]
-    """
+    """Apply LSP TextEdits (as returned by textDocument/formatting) to text."""
     # LSP positions count UTF-16 code units (2 bytes each here), not code points, so splice the UTF-16 encoding.
     # Only "\n" ends a line: the file was read with universal newlines, and str.splitlines() also splits on
     # characters like \x0c or \u2028 that LSP does not count as line breaks.
