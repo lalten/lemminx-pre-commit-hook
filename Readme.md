@@ -16,3 +16,11 @@ A [pre-commit](https://pre-commit.com) hook that uses [pylspclient](https://gith
 The default formatting options are documented in https://github.com/eclipse/lemminx/blob/main/docs/Configuration.md#formatting
 
 You can pass `args: [--settings, "settings.json"]` to the hook to tune this.
+
+## Automatic updates
+
+Release tags follow the LemMinX version: `rev: vX.Y.Z` runs LemMinX X.Y.Z from the image `ghcr.io/lalten/lemminx-pre-commit-hook:X.Y.Z`, so `pre-commit autoupdate` also updates the formatter. Later releases with the same LemMinX version are tagged `vX.Y.Z.1`, `vX.Y.Z.2`, and so on.
+
+[`build.yaml`](.github/workflows/build.yaml) builds the image for amd64 and arm64 and tests it with [`test/test.sh`](test/test.sh) on pull requests and daily. Dependabot pull requests (base images, Python dependencies, actions) merge themselves once that passes. On `main`, daily and right after each Dependabot merge, it also pins the latest LemMinX release (version and jar SHA-256 in the [`Dockerfile`](Dockerfile)). If the image changed since the last release, it pushes the image and commits and tags the release.
+
+To build and test locally, run [`make.sh`](make.sh).
