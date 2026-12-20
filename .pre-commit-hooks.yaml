@@ -1,6 +1,6 @@
 - id: lemminx-format
   name: lemminx-format
   description: Format xml files with LemMinX
-  language: docker_image
-  entry: ghcr.io/lalten/lemminx-pre-commit-hook:0.27.0
+  language: python
+  entry: lemminx-format
   types: [xml]

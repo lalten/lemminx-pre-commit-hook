@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Smoke test: the hook image reformats an XML file (exit code 1, as pre-commit
+# Smoke test: the hook command reformats an XML file (exit code 1, as pre-commit
 # expects for a modified file) and leaves an already formatted file alone
-# (exit code 0). Runs the image the way pre-commit's docker_image language does.
+# (exit code 0). Usage: test.sh lemminx-format
 set -euo pipefail
 
-IMAGE="${1:?usage: $0 IMAGE}"
+HOOK=("${@:?usage: $0 COMMAND...}")
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "${WORKDIR}"' EXIT
 
 run_hook() {
-    docker run --rm -u "$(id -u):$(id -g)" -v "${WORKDIR}:/src:rw,Z" --workdir /src "${IMAGE}" "$@"
+    (cd "${WORKDIR}" && "${HOOK[@]}" "$@")
 }
 
 check() {
