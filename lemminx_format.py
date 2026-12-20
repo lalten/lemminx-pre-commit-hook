@@ -114,6 +114,7 @@ def lsp_client(initialization_options: dict[str, typing.Any]) -> typing.Iterator
         yield lsp_client
     finally:
         proc.kill()
+        proc.wait()  # on Windows, a running lemminx.exe can't be deleted (pre-commit removes try-repo envs)
 
 
 def format(
