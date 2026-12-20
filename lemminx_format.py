@@ -130,11 +130,12 @@ def format(
     td_id = TextDocumentIdentifier(uri=td_item.uri)
     textedits = client.lsp_endpoint.call_method("textDocument/formatting", textDocument=td_id, options=format_settings)
 
-    if textedits:
-        text = apply_textedits(text, textedits)
-        path.write_text(text, encoding="utf-8", newline="\n")  # LF on every OS
-
-    return bool(textedits)
+    # Compare the text, not the edits: for very large files lemminx replaces the whole document, even with itself
+    formatted = apply_textedits(text, textedits or [])
+    if formatted == text:
+        return False
+    path.write_text(formatted, encoding="utf-8", newline="\n")  # LF on every OS
+    return True
 
 
 @click.command()
