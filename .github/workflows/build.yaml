@@ -83,6 +83,7 @@ jobs:
   test:
     needs: prepare
     strategy:
+      fail-fast: false # see every platform's result
       matrix:
         # One runner per LemMinX binary (Windows on Arm runs the x64 one)
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
@@ -100,6 +101,8 @@ jobs:
           python-version: "3.x"
       - name: Test
         shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }} # on Windows, pre-commit try-repo fails if the test repo is on another drive than the checkout
         run: |
           pip install . pre-commit
           ./test/test.sh lemminx-format
