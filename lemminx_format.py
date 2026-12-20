@@ -82,18 +82,22 @@ def apply_textedits(text: str, textedits: list[dict[str, typing.Any]]) -> str:
         }
     ]
     """
+    # LSP positions count UTF-16 code units (2 bytes each here), not code points, so splice the UTF-16 encoding.
+    # Only "\n" ends a line: the file was read with universal newlines, and str.splitlines() also splits on
+    # characters like \x0c or \u2028 that LSP does not count as line breaks.
+    data = text.encode("utf-16-le")
     linestarts = [0]
-    for line in text.splitlines():
-        linestarts.append(linestarts[-1] + len(line) + 1)
+    for line in text.split("\n"):
+        linestarts.append(linestarts[-1] + len(line.encode("utf-16-le")) + 2)
 
     for textedit in reversed(textedits):
         start = textedit["range"]["start"]
         end = textedit["range"]["end"]
-        startpos = linestarts[start["line"]] + start["character"]
-        endpos = linestarts[end["line"]] + end["character"]
-        text = text[:startpos] + textedit["newText"] + text[endpos:]
+        startpos = linestarts[start["line"]] + 2 * start["character"]
+        endpos = linestarts[end["line"]] + 2 * end["character"]
+        data = data[:startpos] + textedit["newText"].encode("utf-16-le") + data[endpos:]
 
-    return text
+    return data.decode("utf-16-le")
 
 
 @contextlib.contextmanager
