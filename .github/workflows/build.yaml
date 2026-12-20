@@ -137,14 +137,22 @@ jobs:
     if: needs.prepare.outputs.tag
     runs-on: ubuntu-latest
     permissions:
-      contents: write # commit and tag
+      contents: read
       packages: write # push the image
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
       VERSION: ${{ needs.prepare.outputs.version }}
       SHA256: ${{ needs.prepare.outputs.sha256 }}
     steps:
+      # Commit and tag as the GitHub App: unlike GITHUB_TOKEN, it can bypass the main ruleset
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
       - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
 
       - uses: docker/setup-qemu-action@v4 # fallback, if the build cache was evicted
       - uses: docker/setup-buildx-action@v4
