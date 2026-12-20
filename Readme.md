@@ -8,7 +8,7 @@ It runs the native LemMinX binaries that Red Hat builds for that extension, so i
 
 ```yaml
   - repo: https://github.com/lalten/lemminx-pre-commit-hook
-    rev: v1.0.0
+    rev: v0.40.1
     hooks:
       - id: lemminx-format
 ```
